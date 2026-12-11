@@ -20,7 +20,7 @@ button.ikinci{background:transparent;color:var(--fg);border:1px solid #94a3b8}
 p{font-size:14px;line-height:1.5}.hata{color:var(--hata);font-weight:700}
 .uyari{font-size:13px;line-height:1.5;border:1px solid #d97706;border-radius:10px;padding:10px 10px 10px 28px}
 .kaydir{overflow-x:auto;background:#fff;border-radius:10px}
-.sayfa{background:#fff;color:#111;padding:14px;min-width:560px}
+.sayfa{background:#fff;color:#111;padding:14px;min-width:470px}
 .sayfa h2{font-size:18px;color:#17303f;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
 th,td{border:1px solid #b8c2cc;padding:8px 6px;text-align:left;white-space:nowrap}
@@ -49,13 +49,13 @@ const an=(g,a,y,s)=>({yazi:`${g}.${a}.${y} ${s}`,sira:`${y}${a}${g}${s}`,ay:+a-1
 function coz(metin){
   // Telefon kopyalarken satır sonlarını silebiliyor; metin tek satır gibi okunur.
   const m=metin.replace(/\s+/g,' ');
-  const re=new RegExp(T+'\\s*(?:-\\s*(?:'+T+')?)?[^:]{0,30}?Kiralayan\\s*:\\s*([^\\s:]+?)\\s*Çıkış KM\\s*:\\s*(\\d[\\d.]*)','g');
+  const re=new RegExp(T+'\\s*(?:-\\s*(?:'+T+')?)?[^:]{0,30}?Kiralayan\\s*:\\s*([^\\s:]+?)\\s*Çıkış KM\\s*:\\s*(?:\\d[\\d.]*)?','g');
   const yarim=new RegExp(T);
   const kayit=[]; let son=0;
   for(const t of m.matchAll(re)){
     const once=m.slice(son,t.index), plaka=once.match(/\d{2}\s?[A-ZÇĞİÖŞÜ]{1,4}\s?\d{2,5}/);
     if(!plaka||yarim.test(once))throw new Error(`${kayit.length+1}. kayıttan önce plakasız veya yarım bir kayıt var. Plaka satırından başlayıp tam kopyala.`);
-    kayit.push({plaka:plaka[0].replace(/\s/g,''),bas:an(t[1],t[2],t[3],t[4]),bit:t[5]?an(t[5],t[6],t[7],t[8]):null,kim:t[9],km:+t[10].replace(/\./g,'')});
+    kayit.push({plaka:plaka[0].replace(/\s/g,''),bas:an(t[1],t[2],t[3],t[4]),bit:t[5]?an(t[5],t[6],t[7],t[8]):null,kim:t[9]});
     son=t.index+t[0].length;
   }
   if(!kayit.length)throw new Error('Kayıt bulunamadı. Plaka satırından başlayarak kopyala.');
@@ -73,8 +73,6 @@ function uyarilar(l){
   const u=[];
   for(let i=1;i<l.length;i++){
     const o=l[i-1],k=l[i];
-    if(k.km<o.km)u.push(`${k.bas.yazi}: çıkış km (${k.km}) önceki kiralamadan (${o.km}) düşük.`);
-    else if(k.km===o.km)u.push(`${k.bas.yazi}: çıkış km önceki kiralamayla aynı (${k.km}).`);
     if(o.bit&&k.bas.sira<o.bit.sira)u.push(`${k.bas.yazi}: önceki kiralama (dönüş ${o.bit.yazi}) bitmeden başlıyor.`);
   }
   return u;
@@ -90,15 +88,15 @@ function ciz({liste,tekrar}){
     const satir=l.map(k=>{
       const a=AYLAR[k.bas.ay]+(cokYil?' '+k.bas.yil:'');
       if(a!==ay){ay=a;r++;}
-      return `<tr style="background:${RENK[r%RENK.length]}"><td>${a}</td><td>${k.bas.yazi}</td><td>${k.bit?k.bit.yazi:'DEVAM EDİYOR'}</td><td>${esc(k.kim)}</td><td>${k.km.toLocaleString('tr-TR')}</td></tr>`;
+      return `<tr style="background:${RENK[r%RENK.length]}"><td>${a}</td><td>${k.bas.yazi}</td><td>${k.bit?k.bit.yazi:'DEVAM EDİYOR'}</td><td>${esc(k.kim)}</td></tr>`;
     }).join('');
     const kutu=document.createElement('section'); kutu.style.cssText='display:flex;flex-direction:column;gap:8px';
     const u=uyarilar(l);
-    kutu.innerHTML=`<div class="kaydir"><div class="sayfa"><h2>${esc(ad)} — Kiralama Geçmişi</h2><table><tr><th>AY</th><th>GİDİŞ</th><th>DÖNÜŞ</th><th>KİRALAYAN</th><th>ÇIKIŞ KM</th></tr>${satir}</table></div></div>`+
+    kutu.innerHTML=`<div class="kaydir"><div class="sayfa"><h2>${esc(ad)} — Kiralama Geçmişi</h2><table><tr><th>AY</th><th>GİDİŞ</th><th>DÖNÜŞ</th><th>KİRALAYAN</th></tr>${satir}</table></div></div>`+
       (u.length?`<ul class="uyari">${u.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>`:'')+`<button>${esc(ad)} resmini kaydet</button>`;
     kutu.querySelector('button').onclick=async()=>{
       try{
-        const c=await html2canvas(kutu.querySelector('.sayfa'),{scale:2,windowWidth:800,backgroundColor:'#fff',onclone:(d,el)=>{el.style.width='680px';el.parentElement.style.overflow='visible';}});
+        const c=await html2canvas(kutu.querySelector('.sayfa'),{scale:2,windowWidth:800,backgroundColor:'#fff',onclone:(d,el)=>{el.style.width='600px';el.parentElement.style.overflow='visible';}});
         const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=`Kiralama_${plaka}.png`;document.body.append(a);a.click();a.remove();
       }catch(x){durum('Resim kaydedilemedi, ekran görüntüsü al.',true);}
     };
