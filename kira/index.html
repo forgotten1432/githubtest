@@ -20,6 +20,10 @@ button.ikinci{background:transparent;color:var(--fg);border:1px solid #94a3b8}
 p{font-size:14px;line-height:1.5}.hata{color:var(--hata);font-weight:700}
 .uyari{font-size:13px;line-height:1.5;border:1px solid #d97706;border-radius:10px;padding:10px 10px 10px 28px}
 .kaydir{overflow-x:auto;background:#fff;border-radius:10px}
+.aylar{display:flex;flex-wrap:wrap;gap:8px}
+.aylar label{display:flex;align-items:center;gap:6px;border:1px solid #94a3b8;border-radius:10px;padding:10px 12px;font-size:14px}
+.aylar input{width:18px;height:18px}
+button:disabled{opacity:.4}
 .sayfa{background:#fff;color:#111;padding:14px;min-width:470px}
 .sayfa h2{font-size:18px;color:#17303f;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
@@ -88,16 +92,22 @@ function ciz({liste,tekrar}){
     const satir=l.map(k=>{
       const a=AYLAR[k.bas.ay]+(cokYil?' '+k.bas.yil:'');
       if(a!==ay){ay=a;r++;}
-      return `<tr style="background:${RENK[r%RENK.length]}"><td>${a}</td><td>${k.bas.yazi}</td><td>${k.bit?k.bit.yazi:'DEVAM EDİYOR'}</td><td>${esc(k.kim)}</td></tr>`;
+      return `<tr data-ay="${a}" style="background:${RENK[r%RENK.length]}"><td>${a}</td><td>${k.bas.yazi}</td><td>${k.bit?k.bit.yazi:'DEVAM EDİYOR'}</td><td>${esc(k.kim)}</td></tr>`;
     }).join('');
     const kutu=document.createElement('section'); kutu.style.cssText='display:flex;flex-direction:column;gap:8px';
     const u=uyarilar(l);
-    kutu.innerHTML=`<div class="kaydir"><div class="sayfa"><h2>${esc(ad)} — Kiralama Geçmişi</h2><table><tr><th>AY</th><th>GİDİŞ</th><th>DÖNÜŞ</th><th>KİRALAYAN</th></tr>${satir}</table></div></div>`+
+    const aylar=[...new Set(l.map(k=>AYLAR[k.bas.ay]+(cokYil?' '+k.bas.yil:'')))];
+    kutu.innerHTML=`<p>Kaydedilecek aylar:</p><div class="aylar">${aylar.map(a=>`<label><input type="checkbox" value="${a}" checked>${a}</label>`).join('')}</div><div class="kaydir"><div class="sayfa"><h2>${esc(ad)} — Kiralama Geçmişi</h2><table><tr><th>AY</th><th>GİDİŞ</th><th>DÖNÜŞ</th><th>KİRALAYAN</th></tr>${satir}</table></div></div>`+
       (u.length?`<ul class="uyari">${u.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>`:'')+`<button>${esc(ad)} resmini kaydet</button>`;
+    kutu.querySelector('.aylar').onchange=()=>{
+      const secili=new Set([...kutu.querySelectorAll('.aylar input:checked')].map(i=>i.value));
+      kutu.querySelectorAll('tr[data-ay]').forEach(t=>t.hidden=!secili.has(t.dataset.ay));
+      kutu.querySelector('button').disabled=!secili.size;
+    };
     kutu.querySelector('button').onclick=async()=>{
       try{
         const c=await html2canvas(kutu.querySelector('.sayfa'),{scale:2,windowWidth:800,backgroundColor:'#fff',onclone:(d,el)=>{el.style.width='600px';el.parentElement.style.overflow='visible';}});
-        const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=`Kiralama_${plaka}.png`;document.body.append(a);a.click();a.remove();
+        const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=`Kiralama_${plaka}_${[...kutu.querySelectorAll('.aylar input:checked')].map(i=>i.value.replace(' ','')).join('-')}.png`;document.body.append(a);a.click();a.remove();
       }catch(x){durum('Resim kaydedilemedi, ekran görüntüsü al.',true);}
     };
     $('sonuc').append(kutu);
