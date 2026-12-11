@@ -47,23 +47,20 @@ const T='(\\d{2})\\.(\\d{2})\\.(\\d{4})\\s+(\\d{2}:\\d{2})';
 const an=(g,a,y,s)=>({yazi:`${g}.${a}.${y} ${s}`,sira:`${y}${a}${g}${s}`,ay:+a-1,yil:y});
 
 function coz(metin){
-  const L=metin.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-  const bloklar=[];
-  for(const s of L){
-    if(/^\d{2}\s?[A-ZÇĞİÖŞÜ]{1,4}\s?\d{2,5}$/.test(s))bloklar.push({plaka:s.replace(/\s/g,''),s:[]});
-    else if(bloklar.length)bloklar.at(-1).s.push(s);
+  // Telefon kopyalarken satır sonlarını silebiliyor; metin tek satır gibi okunur.
+  const m=metin.replace(/\s+/g,' ');
+  const re=new RegExp(T+'\\s*(?:-\\s*(?:'+T+')?)?[^:]{0,30}?Kiralayan\\s*:\\s*([^\\s:]+?)\\s*Çıkış KM\\s*:\\s*(\\d[\\d.]*)','g');
+  const yarim=new RegExp(T);
+  const kayit=[]; let son=0;
+  for(const t of m.matchAll(re)){
+    const once=m.slice(son,t.index), plaka=once.match(/\d{2}\s?[A-ZÇĞİÖŞÜ]{1,4}\s?\d{2,5}/);
+    if(!plaka||yarim.test(once))throw new Error(`${kayit.length+1}. kayıttan önce plakasız veya yarım bir kayıt var. Plaka satırından başlayıp tam kopyala.`);
+    kayit.push({plaka:plaka[0].replace(/\s/g,''),bas:an(t[1],t[2],t[3],t[4]),bit:t[5]?an(t[5],t[6],t[7],t[8]):null,kim:t[9],km:+t[10].replace(/\./g,'')});
+    son=t.index+t[0].length;
   }
-  const kayit=bloklar.map((b,i)=>{
-    const m=b.s.join('\n');
-    const tarih=[...m.matchAll(new RegExp('^'+T+'(?:\\s*-\\s*(?:'+T+')?)?.*$','gm'))];
-    const kim=[...m.matchAll(/Kiralayan\s*:\s*(\S+)/g)];
-    const km=m.match(/Çıkış KM\s*:\s*([\d.]+)/);
-    if(tarih.length!==1||kim.length!==1||!km)throw new Error(`${i+1}. kayıt (${b.plaka}) eksik veya yarım kopyalanmış. O kaydı baştan sona kopyala.`);
-    const t=tarih[0];
-    return {plaka:b.plaka,bas:an(t[1],t[2],t[3],t[4]),bit:t[5]?an(t[5],t[6],t[7],t[8]):null,kim:kim[0][1],km:+km[1].replace(/\./g,'')};
-  });
   if(!kayit.length)throw new Error('Kayıt bulunamadı. Plaka satırından başlayarak kopyala.');
-  if((metin.match(/Kiralayan\s*:/g)||[]).length!==kayit.length)throw new Error('Plakası olmayan yarım bir kayıt var. Kopyalamaya plaka satırından başla.');
+  const kalan=m.slice(son);
+  if(yarim.test(kalan)||(m.match(/Kiralayan\s*:/g)||[]).length!==kayit.length)throw new Error('Yarım kopyalanmış bir kayıt var. Her kaydı "Dönüş KM" yazısına kadar kopyala.');
   const tek=new Map();
   for(const k of kayit){
     const a=k.plaka+k.bas.sira+k.kim, eski=tek.get(a);
