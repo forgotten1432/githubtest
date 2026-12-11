@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#102344">
+<title>HGS gün tablosu</title>
+<style>
+/* tek sütun: dosya seç, durum, rapor */
+:root{--bg:#eef1f6;--fg:#0f1b33;--ana:#102344;--anayazi:#fff;--hata:#b42318;--sans:'Noto Sans',Roboto,system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--fg:#e8edf6;--ana:#8fb0ff;--anayazi:#0b1220;--hata:#ff9b91;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1220;--fg:#e8edf6;--ana:#8fb0ff;--anayazi:#0b1220;--hata:#ff9b91;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:1000px;margin:auto;display:flex;flex-direction:column;gap:12px}
+.dugme{display:block;width:100%;text-align:center;background:var(--ana);color:var(--anayazi);border:0;border-radius:12px;padding:16px;font:700 16px var(--sans);cursor:pointer}
+#dosya{position:absolute;opacity:0;width:1px;height:1px}
+#dosya:focus-visible+label,button:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+#durum{font-size:14px;line-height:1.5}#durum.hata{color:var(--hata);font-weight:700}
+#rapor{color:#0f1b33}
+#rapor .kart{background:#fff}
+#rapor .kart{max-width:1000px;margin:auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dde3ec}#rapor header{background:#102344;color:#fff;padding:24px 28px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}#rapor h1{font-size:24px}#rapor header p{font-size:12px;opacity:.8;margin-top:4px}#rapor .plaka{background:#fff;color:#102344;border-left:6px solid #1d4ed8;border-radius:6px;padding:5px 18px;font-weight:700;display:inline-block}#rapor .ozet{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:18px 28px;background:#f8fafc}#rapor .ozet div{background:#fff;border:1px solid #dde3ec;border-radius:10px;padding:12px 16px;font-size:12px;color:#64748b}#rapor .ozet b{display:block;font-size:22px;color:#0f1b33;margin:3px 0}#rapor .gun{display:grid;grid-template-columns:120px 1fr 120px;gap:12px;padding:12px 28px;border-top:1px solid #dde3ec;break-inside:avoid}#rapor .gun.yuksek{background:#fffbea}#rapor .gun small{display:block;color:#64748b;font-size:12px}#rapor .satir{display:grid;grid-template-columns:92px 1fr 90px;gap:8px;font-size:13px;padding:4px 0;border-bottom:1px dashed #e2e8f0}#rapor .satir:last-child{border:0}#rapor .satir time{font-family:monospace;color:#475569}#rapor .satir time i{font-style:normal}#rapor .satir span:last-child,#rapor .top{text-align:right}#rapor .top{font-weight:700}#rapor .yuksek .top,#rapor .yuksek .top small{color:#b45309}#rapor em{font-style:normal;font-size:10px;font-weight:700;background:#ede9fe;color:#6d28d9;border-radius:4px;padding:1px 6px;margin-left:6px}#rapor em.kmo{background:#ccfbf1;color:#0f766e}#rapor footer{background:#102344;color:#fff;padding:16px 28px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:700}
+@media(max-width:600px){#rapor header,#rapor .ozet,#rapor .gun,#rapor footer{padding-left:12px;padding-right:12px}#rapor .ozet{grid-template-columns:1fr}#rapor .gun{grid-template-columns:1fr auto}#rapor .liste{grid-column:1/-1;grid-row:2}#rapor .satir{grid-template-columns:48px 1fr 72px;font-size:12px}#rapor .satir time i{display:none}}
+</style>
+</head>
+<body>
+<main>
+<input type="file" id="dosya" accept="application/pdf,.pdf">
+<label class="dugme" for="dosya">HGS PDF seç</label>
+<p id="durum" role="status">Bankadan gelen HGS Hesap Özeti PDF'ini seç. Dosya telefonundan çıkmaz, tablo burada hazırlanır.</p>
+<button class="dugme" id="kaydet" hidden>Resim olarak kaydet</button>
+<div id="rapor"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const GUNLER=['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const kurus=s=>Math.round(parseFloat(s.replace(/\./g,'').replace(',','.'))*100);
+const tl=k=>(k/100).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' TL';
+const duzelt=s=>s.replace(/\p{L}+/gu,w=>w==='FSM'?w:w==='CEBECI'?'Cebeci':w[0]+w.slice(1).toLocaleLowerCase('tr-TR'));
+
+async function satirlar(veri){
+  const pdf=await pdfjsLib.getDocument({data:veri}).promise, out=[];
+  for(let n=1;n<=pdf.numPages;n++){
+    const items=(await (await pdf.getPage(n)).getTextContent()).items;
+    let ad='',y=null,son=0;
+    const bitir=()=>{if(ad.trim())out.push(ad.replace(/\s+/g,' ').trim());ad='';y=null;};
+    for(const i of items){
+      if(!i.str.trim()){if(i.hasEOL)bitir();else if(ad&&i.width<6)ad+=' ';continue;}
+      const x=i.transform[4],yy=i.transform[5];
+      if(y!==null&&(Math.abs(yy-y)>2||x-son>6||x<son-6))bitir();
+      else if(y!==null&&x-son>1)ad+=' ';
+      ad+=i.str;y=yy;son=x+i.width;
+      if(i.hasEOL)bitir();
+    }
+    bitir();
+  }
+  return out;
+}
+
+function coz(L){
+  const metin=L.join('\n'), bas=L.findIndex(s=>s.includes('HGS İşlemleri'));
+  const bul=r=>(metin.match(r)||[])[1];
+  const bloklar=[];
+  for(let k=bas+1;k<L.length;k++){
+    const s=L[k];
+    if(s.startsWith('Hesap özetiniz'))break;
+    const m=s.match(/^(Yükleme(?= |$)|(?:\S+[ -])?Geçiş(?= |$))/);
+    if(m)bloklar.push({tur:m[1],s:[s.slice(m[1].length).trim()]});
+    else if(bloklar.length)bloklar[bloklar.length-1].s.push(s);
+  }
+  const gecisler=[];
+  for(const b of bloklar){
+    if(b.tur==='Yükleme')continue;
+    let tutar=null,ad=[];const ist=[];
+    for(const s of b.s){
+      const t=s.match(/^(.*?)\s*(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2}):(\d{2})$/);
+      if(/^(\d{1,3}(\.\d{3})+|\d+),\d{2}$/.test(s))tutar=kurus(s);
+      else if(t){if(t[1])ad.push(t[1]);ist.push({ad:ad.join(' '),gun:`${t[2]}.${t[3]}.${t[4]}`,saat:`${t[5]}:${t[6]}`,sira:t[4]+t[3]+t[2]+t[5]+t[6]+t[7],gunNo:new Date(+t[4],+t[3]-1,+t[2]).getDay()});ad=[];}
+      else if(s)ad.push(s);
+    }
+    if(tutar===null||!ist.length)throw new Error('Bir geçiş satırı okunamadı.');
+    gecisler.push({tur:b.tur,ist,tutar});
+  }
+  gecisler.sort((a,b)=>a.ist[0].sira.localeCompare(b.ist[0].sira));
+  const donem=metin.replace(/\n/g,' ').match(/(\d{2}\.\d{2}\.\d{4}) - (\d{2}\.\d{2}\.\d{4})/);
+  const unvan=(metin.replace(/\n/g,' ').match(/Müşteri Adı Soyadı\s*:\s*(.*?)\s*Araç Sınıfı/)||[])[1]||'';
+  const b={etiket:bul(/Etiket Numarası\s*:\s*(\d+)/)||'-',plaka:bul(/Plaka Numarası\s*:\s*(\S+)/)||'-',
+    adet:bul(/Geçiş\s+Adedi\s*:\s*(\d+)/),toplam:bul(/Geçişler\s+Toplamı\s*:\s*([\d.,]+)/),
+    donem:donem?donem[1]+' – '+donem[2]:'-',unvan};
+  if(!gecisler.length||!b.adet||!b.toplam)throw new Error('Bu dosya İş Bankası HGS Hesap Özeti gibi görünmüyor.');
+  const top=gecisler.reduce((a,g)=>a+g.tutar,0);
+  if(gecisler.length!==+b.adet||top!==kurus(b.toplam))
+    throw new Error(`Banka ${b.adet} geçiş, ${b.toplam} TL diyor; okunan ${gecisler.length} geçiş, ${tl(top)}. Tablo hazırlanmadı.`);
+  return {b,gecisler,top};
+}
+
+function ciz({b,gecisler,top}){
+  const gunler=new Map();
+  for(const g of gecisler){const k=g.ist[0].gun;if(!gunler.has(k))gunler.set(k,[]);gunler.get(k).push(g);}
+  const ort=top/gunler.size, kopru=gecisler.filter(g=>g.ist.at(-1).ad.includes('KÖPRÜSÜ')).length;
+  const plaka=b.plaka.replace(/^(\d{2})(\D+)(\d+)$/,'$1 $2 $3');
+  let h='';
+  for(const [gun,l] of gunler){
+    const gt=l.reduce((a,g)=>a+g.tutar,0), y=gt>2*ort;
+    const ic=l.map(g=>{const a=g.ist[0],z=g.ist.at(-1);
+      const yol=a.ad===z.ad?duzelt(a.ad):duzelt(a.ad)+' → '+duzelt(z.ad);
+      const et=g.tur.startsWith('KCO')?'<em>KCO</em>':g.tur.startsWith('KMOAvr')?'<em class="kmo">KMO Avr.</em>':'';
+      return `<div class="satir"><time>${a.saat}${a.saat!==z.saat?'<i>–'+z.saat+'</i>':''}</time><span>${esc(yol)}${et}</span><span>${tl(g.tutar)}</span></div>`;}).join('');
+    h+=`<section class="gun${y?' yuksek':''}"><div><b>${gun}</b><small>${GUNLER[l[0].ist[0].gunNo]}</small><small>${l.length} geçiş</small></div><div class="liste">${ic}</div><div class="top">${tl(gt)}${y?'<small>Yüksek harcama günü</small>':''}</div></section>`;
+  }
+  $('rapor').innerHTML=`<div class="kart"><header><div><h1>HGS Gün Bazlı Geçiş Listesi</h1><p>${esc(b.unvan)}</p></div><div><span class="plaka">${esc(plaka)}</span><p>Etiket: ${esc(b.etiket)} • Dönem: ${b.donem}</p></div></header>
+  <div class="ozet"><div>TOPLAM GEÇİŞ<b>${gecisler.length} adet</b>${kopru} köprü, ${gecisler.length-kopru} otoyol</div><div>AKTİF GEÇİŞ GÜNÜ<b>${gunler.size} gün</b>Aktif gün ort.: ${tl(ort)}</div><div>GEÇİŞLER TOPLAMI<b>${tl(top)}</b>Banka toplamıyla uyumlu</div></div>${h}
+  <footer><span>GENEL TOPLAM • ${gecisler.length} geçiş</span><span>${tl(top)}</span></footer></div>`;
+}
+
+let indir=null,dosyaAdi='HGS.png';
+const durum=(m,hata)=>{$('durum').textContent=m;$('durum').className=hata?'hata':'';};
+$('dosya').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  $('rapor').innerHTML='';$('kaydet').hidden=true;durum('Okunuyor…');
+  try{
+    const s=coz(await satirlar(new Uint8Array(await f.arrayBuffer())));
+    ciz(s);
+    dosyaAdi=`HGS_${s.b.plaka.replace(/[^\p{L}\d]/gu,'')}_${s.gecisler.at(-1).ist[0].sira.slice(0,8)}.png`;
+    durum(`${s.gecisler.length} geçiş okundu, banka toplamıyla uyumlu.`+(indir?'':' Kaydetmek için ekran görüntüsü al.'));
+    $('kaydet').hidden=!indir;
+  }catch(x){durum(x.message||'Dosya okunamadı.',true);}
+  e.target.value='';
+});
+$('kaydet').addEventListener('click',async()=>{
+  durum('Resim hazırlanıyor…');
+  try{
+    const c=await html2canvas($('rapor'),{scale:2,windowWidth:1040,backgroundColor:'#fff',onclone:d=>{d.getElementById('rapor').style.width='1000px';}});
+    const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+    await indir.save({filename:dosyaAdi,data:blob});
+    durum('Resim İndirilenler klasörüne kaydediliyor.');
+  }catch(x){durum('Kaydedilemedi. Tekrar dene veya ekran görüntüsü al.',true);}
+});
+indir={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);}};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
